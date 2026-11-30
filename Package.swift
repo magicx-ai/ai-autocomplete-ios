@@ -27,18 +27,18 @@ let package = Package(
     targets: [
         .binaryTarget(
             name: "AIAutocompleteCore",
-            url: "https://github.com/magicx-ai/ai-autocomplete-ios/releases/download/2.1.0/AIAutocompleteCore.xcframework.zip",
-            checksum: "0598010f2c6392b2db02d1703b87d90547d673947ebb35d99298576394be0e3c"
+            url: "https://github.com/magicx-ai/ai-autocomplete-ios/releases/download/2.1.1/AIAutocompleteCore.xcframework.zip",
+            checksum: "0b8324ab58588a5585c86ebc3d0b39919674f3d971e22d750ad3ed8eac82cba6"
         ),
         .binaryTarget(
             name: "AIAutocompleteUIKit",
-            url: "https://github.com/magicx-ai/ai-autocomplete-ios/releases/download/2.1.0/AIAutocompleteUIKit.xcframework.zip",
-            checksum: "0444faf781fe1b0eb3de020baf6f1c522335818ce61f10dda7b4a3ee484580c2"
+            url: "https://github.com/magicx-ai/ai-autocomplete-ios/releases/download/2.1.1/AIAutocompleteUIKit.xcframework.zip",
+            checksum: "b5be2cfd58be022a77b92d4eefa0787c41eda4f4e4c5adcd17d65aeefa40fea9"
         ),
         .binaryTarget(
             name: "AIAutocompleteSwiftUI",
-            url: "https://github.com/magicx-ai/ai-autocomplete-ios/releases/download/2.1.0/AIAutocompleteSwiftUI.xcframework.zip",
-            checksum: "df46d5fef5e2e9b60cc059bcf13a211de215bfd1b897ae3336491c0170f4c001"
+            url: "https://github.com/magicx-ai/ai-autocomplete-ios/releases/download/2.1.1/AIAutocompleteSwiftUI.xcframework.zip",
+            checksum: "f83fc25b33a873e3af673e15e21cd2c83d142648929ce256e421acb1ee5efb0b"
         )
     ]
 )

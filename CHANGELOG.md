@@ -7,6 +7,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 Sections are written by the release workflow from its "What changed" input
 (Actions → Release → Run workflow) — see the Releases section of CLAUDE.md.
 
+## [2.1.1] - 2026-11-30
+
+- Smoother option taps: the tapped option is shaded instead of shrunk, only the multi-select box ticks, and the list holds its dim until the next answer arrives.
+- The multi-select tick is drawn as a stroke like the SF Symbols checkmark.
+
 ## [2.1.0] - 2026-11-27
 
 - Rename AI Autocomplete to Intent-1 in customer-visible text, including the "Powered by Intent-1" badge.
