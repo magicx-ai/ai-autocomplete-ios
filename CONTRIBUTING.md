@@ -64,6 +64,7 @@ Per-module budget is 250 KB; CI's `size` job prints a banner and warns when exce
 
 ## Pull requests
 
+- Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 - Keep each pull request to one change, and add a test for every bug you fix.
 - `swiftlint lint --strict` and the Core unit tests must pass; CI runs both.
 - Describe what changes for an app using the SDK. The release summary, which becomes the `CHANGELOG.md` section, is written from those descriptions.

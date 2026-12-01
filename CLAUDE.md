@@ -37,13 +37,15 @@ AIAutocompleteKit/
 ├── docs/
 │   └── tdb.md                                     canonical design doc — read this first
 ├── README.md                                      consumer README (installation, usage)
-├── CONTRIBUTING.md, SECURITY.md, LICENSE
+├── CONTRIBUTING.md, CODE_OF_CONDUCT.md, SECURITY.md, LICENSE
 ├── CLAUDE.md, lessons.md
 ├── scripts/
 │   ├── check-public-safety.mjs                    keeps private names out of the public repo
 │   ├── qa-mock-server.py, qa-screenshot.sh, ui-tests.sh
 ├── .github/
 │   ├── CODEOWNERS
+│   ├── dependabot.yml                             weekly grouped GitHub Actions updates
+│   ├── ISSUE_TEMPLATE/                            bug / feature forms; questions go to Discussions
 │   ├── pull_request_template.md                   What / Why / Testing
 │   └── workflows/
 │       ├── ci.yml                                 lint → (size, test, build) in parallel

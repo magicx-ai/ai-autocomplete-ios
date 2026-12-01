@@ -1,4 +1,9 @@
-# AIAutocompleteKit
+# AIAutocompleteKit — Intent-1 for iOS
+
+[![Platforms](https://img.shields.io/badge/platforms-iOS%2017%2B-blue.svg)](#requirements)
+[![Swift Package Manager](https://img.shields.io/badge/SwiftPM-compatible-orange.svg)](#installation)
+[![CI](https://github.com/magicx-ai/ai-autocomplete-ios/actions/workflows/ci.yml/badge.svg)](https://github.com/magicx-ai/ai-autocomplete-ios/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 The Swift SDK for Intent-1 provides guided autocomplete on iOS. As the user types, the SDK suggests query completions with inline **pills** for unfilled parameters (e.g. `[type]`, `[goal]`) and a dropdown of tappable options for the active pill.
 
@@ -11,39 +16,6 @@ Three SwiftPM libraries — pick one; each pulls in the layers beneath it:
 | `AIAutocompleteSwiftUI` | `AIAutocomplete` (complete input + dropdown) · `AIAutocompleteDropdown` view or `.aiAutocompleteDropdown(_:)` modifier | Your screen is SwiftUI and you want drop-in views |
 | `AIAutocompleteUIKit` | `AIAutocompleteView` (complete input + dropdown) · `AIAutocompleteDropdownView` | Your screen is UIKit and you want drop-in views |
 | `AIAutocompleteCore` | `AIAutocompleteController` — headless state machine + networking, no UI | You render everything yourself |
-
-
-## Migrating from 1.8 to 2.0
-
-Version 2.0 uses `/api/suggest` schema **1.0**. Deploy server support before updating the SDK; every request now sends `meta.schema_version: "1.0"` and responses expose the echoed `schemaVersion`.
-
-| Previous API | Version 2.0 |
-|---|---|
-| Parameter identifier `type` | `parameter` on suggestions, input, completed/identified/skipped state, and recent hints |
-| `suggestionType` | `suggestionParameter` |
-| `IdentifiedParam(type:value:)` | `IdentifiedParam(parameter:text:)` |
-| `Suggestion.formatType` | `Suggestion.type: SuggestionType?` (`kind`, `dateFormat`, `separator`, `unit`) |
-| `FormatType.resolve(type:declared:options:)` | `FormatType.resolve(declared:)` — the server's `SuggestionType` alone picks the calendar; names and options are no longer read |
-
-`SuggestionOption.parameter` identifies the parameter that selecting the option answers. The SDK preserves it through taps, keyboard selection, exact-match promotion, and re-edit; a mixed block's general name remains in `suggestionParameter`. Consumer override dictionaries are keyed by the block's `parameter`, and omitted parameters on client-created options receive that key.
-
-`SuggestionOption.value` carries a canonical catalog value separate from its display label. The SDK sends a non-empty `value` as completed-param `text` and uses the label in the visible input and chips. Submit callbacks return the same canonical completed params. `maskCompletedText` masks canonical values as well as display text.
-
-Date suggestions use a `SuggestionType` descriptor:
-
-```swift
-let suggestion = Suggestion(
-    parameter: "travel",
-    text: "Travel dates",
-    required: true,
-    options: [],
-    type: SuggestionType(kind: "date_range", dateFormat: "DD/MM/YYYY", separator: " to ")
-)
-```
-
-The native range picker confirms a start and end date before sending one answer. Re-edit preserves the descriptor and reopens the existing endpoints. Custom dropdowns can read `calendarParameter`, `calendarType`, `dateRangeStartISO`, and `selectedDateRangeEndISO`; calendar options flow through `selectOption` like other options.
-
-Update to 2.0 or later before the server's legacy-interface window closes.
 
 
 ## Requirements
@@ -72,6 +44,15 @@ targets: [
 ```
 
 Swift Package Manager builds the libraries from source as part of your app: no account needed, nothing to embed, and you can step into the SDK in the debugger. Versions up to 2.1.1 shipped as prebuilt binaries; later versions install from source, with nothing to change on your side.
+
+## Getting an API key
+
+The SDK is open source; suggestions come from the hosted Intent-1 service, which needs a key.
+
+1. Create your product at <https://ai-autocomplete.com/edit/logic> — it sets what the box suggests.
+2. Create a key at <https://ai-autocomplete.com/account/keys>, or serve short-lived tokens from your backend (see [Authentication](#authentication)).
+
+Using JavaScript too? The web SDKs live in [magicx-ai/ai-autocomplete-js](https://github.com/magicx-ai/ai-autocomplete-js).
 
 ## Quick start — SwiftUI
 
@@ -321,9 +302,41 @@ Mode changes select the existing dynamic color palette; they do not overwrite ei
 
 Per-version release notes and DocC archives are attached to the [GitHub Releases](https://github.com/magicx-ai/ai-autocomplete-ios/releases).
 
+## Upgrading from 1.x to 2.0
+
+Version 2.0 uses `/api/suggest` schema **1.0**. Deploy server support before updating the SDK; every request now sends `meta.schema_version: "1.0"` and responses expose the echoed `schemaVersion`.
+
+| Previous API | Version 2.0 |
+|---|---|
+| Parameter identifier `type` | `parameter` on suggestions, input, completed/identified/skipped state, and recent hints |
+| `suggestionType` | `suggestionParameter` |
+| `IdentifiedParam(type:value:)` | `IdentifiedParam(parameter:text:)` |
+| `Suggestion.formatType` | `Suggestion.type: SuggestionType?` (`kind`, `dateFormat`, `separator`, `unit`) |
+| `FormatType.resolve(type:declared:options:)` | `FormatType.resolve(declared:)` — the server's `SuggestionType` alone picks the calendar; names and options are no longer read |
+
+`SuggestionOption.parameter` identifies the parameter that selecting the option answers. The SDK preserves it through taps, keyboard selection, exact-match promotion, and re-edit; a mixed block's general name remains in `suggestionParameter`. Consumer override dictionaries are keyed by the block's `parameter`, and omitted parameters on client-created options receive that key.
+
+`SuggestionOption.value` carries a canonical catalog value separate from its display label. The SDK sends a non-empty `value` as completed-param `text` and uses the label in the visible input and chips. Submit callbacks return the same canonical completed params. `maskCompletedText` masks canonical values as well as display text.
+
+Date suggestions use a `SuggestionType` descriptor:
+
+```swift
+let suggestion = Suggestion(
+    parameter: "travel",
+    text: "Travel dates",
+    required: true,
+    options: [],
+    type: SuggestionType(kind: "date_range", dateFormat: "DD/MM/YYYY", separator: " to ")
+)
+```
+
+The native range picker confirms a start and end date before sending one answer. Re-edit preserves the descriptor and reopens the existing endpoints. Custom dropdowns can read `calendarParameter`, `calendarType`, `dateRangeStartISO`, and `selectedDateRangeEndISO`; calendar options flow through `selectOption` like other options.
+
+Update to 2.0 or later before the server's legacy-interface window closes.
+
 ## Contributing
 
-Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers building, testing, the demo apps and releases. Please report security issues privately, as [SECURITY.md](SECURITY.md) describes.
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers building, testing, the demo apps and releases. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md), and report security issues privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## License
 

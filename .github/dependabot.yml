@@ -1,0 +1,11 @@
+# The package has no dependencies, so only the GitHub Actions the workflows use
+# are kept up to date, weekly and in one grouped pull request.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
