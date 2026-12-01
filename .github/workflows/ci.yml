@@ -29,7 +29,7 @@ jobs:
     # Draft PRs skip CI to save runner minutes until marked ready.
     if: github.event.pull_request.draft == false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Show SwiftLint version
         run: swiftlint --version
@@ -48,10 +48,10 @@ jobs:
     # per-commit job for the least per-commit value.
     if: github.event.pull_request.draft == false && github.event.action != 'synchronize'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Cache Homebrew downloads
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/Library/Caches/Homebrew
           key: brew-bloaty-${{ runner.os }}
@@ -136,7 +136,7 @@ jobs:
     needs: [lint]
     if: github.event.pull_request.draft == false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Run Core unit tests
         # Core needs no application host; keep this fast Mac Catalyst path.
@@ -158,7 +158,7 @@ jobs:
     if: github.event.pull_request.draft == false
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Boot an available iPhone simulator
         run: |
@@ -197,7 +197,7 @@ jobs:
 
       - name: Upload appearance test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: appearance-tests
           path: ${{ runner.temp }}/appearance-tests.xcresult
@@ -209,7 +209,7 @@ jobs:
     needs: [lint]
     if: github.event.pull_request.draft == false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Show Xcode and Swift versions
         run: |

@@ -53,7 +53,7 @@ jobs:
     name: Unit tests (Core, Mac Catalyst)
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Same invocation as ci.yml's test job — see the comments there for the
       # Mac Catalyst and workspace-stash rationale.
@@ -88,7 +88,7 @@ jobs:
 
       # checkout stores SOURCE_PUSH_TOKEN for the push below; the ruleset
       # bypass is satisfied by the token owner's Repository admin role.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
           token: ${{ secrets.SOURCE_PUSH_TOKEN }}
@@ -197,7 +197,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.prepare.outputs.sha }}
           persist-credentials: false
