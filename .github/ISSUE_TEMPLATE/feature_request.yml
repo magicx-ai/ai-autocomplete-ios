@@ -1,0 +1,15 @@
+name: Feature request
+description: Suggest an improvement to AIAutocompleteKit.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the use case first; we may know a way to do it already.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like the SDK to do?

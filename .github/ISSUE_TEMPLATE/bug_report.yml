@@ -1,0 +1,44 @@
+name: Bug report
+description: Something in AIAutocompleteKit doesn't work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please don't include API keys or other secrets.
+        For a security issue, use **Security → Report a vulnerability** instead of an issue.
+  - type: input
+    id: version
+    attributes:
+      label: AIAutocompleteKit version
+      placeholder: e.g. 2.1.1
+    validations:
+      required: true
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Which product?
+      options:
+        - AIAutocompleteSwiftUI
+        - AIAutocompleteUIKit
+        - AIAutocompleteCore (headless)
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The smallest code that shows the problem helps most.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Xcode, iOS and device
+      placeholder: e.g. Xcode 26.2, iOS 18.4, iPhone 16 simulator

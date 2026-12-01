@@ -38,8 +38,10 @@ jobs:
         env:
           PUBLIC_SAFETY_DENYLIST: ${{ secrets.PUBLIC_SAFETY_DENYLIST }}
           # A fork's pull request gets no secrets, and its author does not know
-          # the names; everywhere else a missing denylist is a misconfiguration.
-          PUBLIC_SAFETY_REQUIRED: ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && '1' || '0' }}
+          # the names; nor does Dependabot's (its runs get Dependabot secrets
+          # only), and it writes only version bumps. Everywhere else a missing
+          # denylist is a misconfiguration.
+          PUBLIC_SAFETY_REQUIRED: ${{ (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')) && '1' || '0' }}
           # Passed through the environment, never interpolated into the script.
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
