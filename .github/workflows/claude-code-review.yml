@@ -1,0 +1,190 @@
+name: Claude Code Review
+
+on:
+  pull_request:
+    # A review runs when a PR is ready for a human to look at it: on open (when
+    # it is not a draft) and on the draft -> ready transition. Never on a push.
+    #
+    # `synchronize` is listed anyway and deliberately does NOT trigger a review —
+    # the job's first step gates it out. It is here only so this workflow reports
+    # a `claude-review` check run on every head SHA. Required status checks are
+    # evaluated against the PR's latest commit, so a workflow that never fired on
+    # a push would leave every commit after the review with no check at all and
+    # block the PR permanently ("Expected - waiting for status to be reported").
+    types: [opened, reopened, ready_for_review, synchronize]
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+
+jobs:
+  claude-review:
+    # The check name branch protection requires. Keep it stable.
+    name: claude-review
+
+    # One review per PR at a time: a newer trigger cancels an in-flight review.
+    #
+    # Declared on the JOB, not the workflow. A workflow-level group is claimed
+    # when the run is CREATED, before any `if:` is evaluated — so the comment
+    # this job posts at the end re-fired the workflow, and the new run claimed
+    # the group and cancelled the run that was still finishing, moments after
+    # it had done its work. Every review on this repo died that way: posted,
+    # then reported as `cancelled`. A job-level group is claimed only by a job
+    # that actually runs, so the skipped comment run no longer touches it.
+    concurrency:
+    # `-review` / `-noop` keeps a gated-out `synchronize` run out of the group a
+    # real review holds. Without it a push mid-review would claim the group and
+    # cancel the review, and the replacement run reviews nothing — a green check
+    # over an abandoned review. Two review-triggering events in a row still dedupe.
+      group: claude-review-${{ github.event.issue.number || github.event.pull_request.number }}-${{ github.event.action == 'synchronize' && 'noop' || 'review' }}
+      cancel-in-progress: true
+
+    # Fires on any `pull_request` event this workflow listens for, or on a PR
+    # comment / inline review comment containing "@claude review". Whether a
+    # `pull_request` event actually produces a review is decided by the gate step,
+    # not here — the job must still start so it reports its check. The PR-comment
+    # path requires the comment to live on a PR (not a plain issue) —
+    # `issue.pull_request` is non-null only for PR conversations, and such an
+    # event carries no `pull_request.draft`, so the gate lets it through.
+    #
+    # The `sender.type != 'Bot'` guard stops the recursion where the review's
+    # own posted comment re-fires this workflow. The repository is public, so a
+    # comment starts a review (which holds the OAuth token) only when it comes
+    # from the repository's own people: owners, org members, collaborators.
+    if: |
+      github.event.sender.type != 'Bot' && (
+        github.event_name == 'pull_request' ||
+        (github.event_name == 'issue_comment' &&
+         github.event.issue.pull_request != null &&
+         contains(github.event.comment.body, '@claude review') &&
+         contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) ||
+        (github.event_name == 'pull_request_review_comment' &&
+         contains(github.event.comment.body, '@claude review') &&
+         contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+      )
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      id-token: write
+
+    steps:
+      # A gate, not a trigger filter: this job has to report a check on every head
+      # SHA (see the `on:` comment), so it always starts and then decides whether
+      # the review itself runs. A gated-out event still reports success — the
+      # check means "Claude has reviewed this PR", and the review is (re-)run on
+      # the draft -> ready transition.
+      - name: Should this event be reviewed?
+        id: gate
+        env:
+          PR_ACTION: ${{ github.event.action }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          # A fork's pull request gets no secrets, so the review cannot run on
+          # it. Pass the check so outside contributions are not blocked forever;
+          # a maintainer reviews them instead. (Comment-triggered runs carry no
+          # pull_request payload and skip this branch.)
+          if [ -n "$PR_HEAD_REPO" ] && [ "$PR_HEAD_REPO" != "$REPO" ]; then
+            echo "review=false" >> "$GITHUB_OUTPUT"
+            echo "reason=the PR comes from a fork, which gets no secrets; a maintainer reviews it" >> "$GITHUB_OUTPUT"
+          elif [ "$PR_DRAFT" = "true" ]; then
+            echo "review=false" >> "$GITHUB_OUTPUT"
+            echo "reason=the PR is still a draft" >> "$GITHUB_OUTPUT"
+          elif [ "$PR_ACTION" = "synchronize" ]; then
+            echo "review=false" >> "$GITHUB_OUTPUT"
+            echo "reason=a push does not re-trigger the review" >> "$GITHUB_OUTPUT"
+          else
+            echo "review=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Explain the skip
+        if: steps.gate.outputs.review != 'true'
+        run: |
+          echo "::notice title=Claude review skipped::Not reviewing: ${{ steps.gate.outputs.reason }}. Mark the PR ready for review to run it."
+
+      - name: Checkout repository
+        if: steps.gate.outputs.review == 'true'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Run Claude Code Review
+        id: claude-review
+        if: steps.gate.outputs.review == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
+          plugins: 'code-review@claude-code-plugins'
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+
+            # AIAutocompleteKit (Swift / iOS SDK) Code Review
+
+            You are a pragmatic, expert Swift / iOS code reviewer. Provide a visual, concise review focusing on what matters most.
+
+            ## 🔍 Scope — review the PR diff ONLY
+
+            Review only what this PR changes, not the whole codebase. Start by running
+            `gh pr diff ${{ github.event.pull_request.number || github.event.issue.number }}`
+            and restrict your review to the files and lines that diff touches. You may open
+            other files for context, but only to judge whether a *changed* line is correct —
+            do not audit, summarize, or flag pre-existing code that this PR does not modify.
+            Every issue you raise must point at a line that appears in this PR's diff.
+
+            ## 📖 Design Brief Compliance
+
+            Read `docs/tdb.md` in the repository — it is the canonical Technical Design Brief covering architecture, public API, concurrency model, networking, and release process. Verify the PR's **changed lines** conform to the relevant sections (every TDB section is numbered; cite them when calling out deviations). Do not raise TDB deviations in code the PR didn't touch.
+
+            Key guardrails to enforce:
+            - Three-module structure: `AIAutocompleteCore` (no UIKit), `AIAutocompleteUIKit`, `AIAutocompleteSwiftUI`. Core must remain UIKit-free.
+            - `@MainActor` everywhere it touches state or UI (§5.7).
+            - Public types are `Sendable`; configuration closures are `@Sendable`.
+            - No third-party runtime dependencies (§11.1) — Foundation/URLSession/UIKit/SwiftUI only.
+            - Public API mirrors the React SDK's shape where applicable (`useAIAutocomplete()` → `AIAutocompleteController`, etc.).
+
+            ## 🎯 Priority Issues
+
+            Only list REAL problems that will break in production:
+
+            ### 1. 🔴 Critical Bug
+            ### 2. 🟡 Performance Issue
+            ### 3. 🟡 Missing Error Check / Sendable Violation / MainActor Mismatch
+
+            Format each issue as:
+            **[Actual filename]:[Line number]**
+            ```swift
+            // Problem: [Specific issue description]
+            [Actual code snippet from PR]
+
+            // Suggested fix:
+            [Concrete fix for this specific code]
+            ```
+
+            Only include issues you actually detect in the PR. Do not invent or repeat generic examples.
+            If there are no critical issues, state: "No critical issues found."
+            Be specific with actual file names and line numbers from the PR.
+
+            ## 📋 Merge Decision
+
+            **Status: [🟢 Ready to merge | 🟡 Minor fixes needed | 🔴 Blocking issues]**
+            **Reviewed commit:** `[the PR's head SHA]`
+            - Write exactly one outcome on the Status line.
+            - Get the head SHA with `gh pr view ${{ github.event.pull_request.number || github.event.issue.number }} --json headRefOid -q .headRefOid` and write all 40 characters on the Reviewed commit line, so a merge can be checked against the commit that was actually reviewed.
+            - List actual issues that need fixing before merge
+            - Be specific about what needs to be addressed
+
+            ---
+            Focus on bugs that will actually break production.
+            Be constructive and helpful in your feedback.
+
+            Use `gh pr comment` with your Bash tool to leave your review as a comment on the PR.
+
+          use_sticky_comment: true
+          # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
+          # or https://code.claude.com/docs/en/cli-reference for available options
+          claude_args: '--allowed-tools "Bash(gh issue view:*),Bash(gh search:*),Bash(gh issue list:*),Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*)"'

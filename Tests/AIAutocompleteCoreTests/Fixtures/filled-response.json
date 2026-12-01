@@ -1,0 +1,60 @@
+{
+  "data": {
+    "raw_query": "Send a {{TASK_1}}",
+    "input": [
+      {
+        "text": "Send a ",
+        "state": "completed",
+        "parameter": "free_text"
+      },
+      {
+        "text": "[type]",
+        "state": "in_progress",
+        "parameter": "{{TASK_1}}"
+      }
+    ],
+    "suggestions": [
+      {
+        "text": "[type]",
+        "required": true,
+        "options": [
+          {
+            "text": "Email",
+            "is_tappable": true,
+            "metadata": {
+              "category": "messaging"
+            },
+            "parameter": "task"
+          },
+          {
+            "text": "Automation",
+            "is_tappable": true,
+            "metadata": {
+              "category": "workflow"
+            },
+            "parameter": "task"
+          },
+          {
+            "text": "Header",
+            "is_tappable": false,
+            "parameter": "task"
+          },
+          {
+            "text": "Report",
+            "is_tappable": true,
+            "icon": "doc.text",
+            "tag": "PDF",
+            "parameter": "task"
+          }
+        ],
+        "parameter": "task"
+      }
+    ],
+    "is_ready": true
+  },
+  "meta": {
+    "request_id": "fixture-filled",
+    "request_at": "2026-05-28T12:00:01Z",
+    "schema_version": "1.0"
+  }
+}

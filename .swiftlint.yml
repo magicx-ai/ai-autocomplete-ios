@@ -1,0 +1,68 @@
+included:
+  - Sources
+  - Tests
+
+excluded:
+  - "**/*.generated.swift"
+
+line_length:
+  warning: 120
+  error: 200
+  ignores_comments: true
+  ignores_urls: true
+
+identifier_name:
+  min_length:
+    warning: 2
+    error: 1
+  excluded:
+    - id
+    - to
+    - x
+    - y
+
+type_name:
+  # Default max is 40; controller test class names sit right at the
+  # boundary (`AIAutocompleteController<Slice>Tests`).
+  min_length: 3
+  max_length: 50
+
+file_length:
+  warning: 1500
+  error: 2000
+
+type_body_length:
+  # `AIAutocompleteController` is intentionally one large `@MainActor
+  # @Observable` class — keeping the full state machine in a single
+  # readable file. Limits sized to accommodate it.
+  warning: 1200
+  error: 1500
+
+function_body_length:
+  # Controller selection / promotion paths legitimately straddle 60 lines
+  # — they coordinate text assembly, state mutation, and telemetry capture
+  # as a single transaction.
+  warning: 80
+  error: 120
+
+opt_in_rules:
+  - empty_count
+  - empty_string
+  - explicit_init
+  - first_where
+  - force_unwrapping
+  - last_where
+  - overridden_super_call
+  - prohibited_super_call
+  - redundant_nil_coalescing
+  - sorted_first_last
+  - toggle_bool
+  - unneeded_parentheses_in_closure_argument
+  - yoda_condition
+
+disabled_rules:
+  - todo
+  # Lets us mark every force unwrap with `// swiftlint:disable:next
+  # force_unwrapping` for reviewer visibility, even at sites the rule
+  # itself doesn't trip (e.g. `URL(string:)!` in a static-let closure).
+  - superfluous_disable_command

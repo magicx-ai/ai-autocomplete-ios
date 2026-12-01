@@ -1,0 +1,42 @@
+{
+  "data": {
+    "raw_query": "",
+    "input": [],
+    "suggestions": [
+      {
+        "text": "Create a",
+        "required": true,
+        "options": [],
+        "parameter": "placeholder"
+      },
+      {
+        "text": "[type]",
+        "required": true,
+        "options": [
+          {
+            "text": "email",
+            "is_tappable": true,
+            "parameter": "task"
+          },
+          {
+            "text": "automation",
+            "is_tappable": true,
+            "parameter": "task"
+          },
+          {
+            "text": "insight",
+            "is_tappable": true,
+            "parameter": "task"
+          }
+        ],
+        "parameter": "task"
+      }
+    ],
+    "is_ready": true
+  },
+  "meta": {
+    "request_id": "fixture-initial",
+    "request_at": "2026-05-28T12:00:00Z",
+    "schema_version": "1.0"
+  }
+}

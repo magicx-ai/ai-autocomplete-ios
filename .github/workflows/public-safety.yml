@@ -1,0 +1,56 @@
+name: Public safety
+
+# Keeps names that must stay private (internal services and infrastructure,
+# customers, people) out of this public repository: tracked files, commit
+# messages, and a pull request's title and description, which become the
+# squash commit's message. The terms come from the PUBLIC_SAFETY_DENYLIST
+# secret, never from the tree; see scripts/check-public-safety.mjs.
+#
+# Runs on its own (not in ci.yml) so that editing a pull request's text
+# re-checks it without re-running the build and tests.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-safety-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: no private names
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check files, commits and pull request text
+        env:
+          PUBLIC_SAFETY_DENYLIST: ${{ secrets.PUBLIC_SAFETY_DENYLIST }}
+          # A fork's pull request gets no secrets, and its author does not know
+          # the names; everywhere else a missing denylist is a misconfiguration.
+          PUBLIC_SAFETY_REQUIRED: ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && '1' || '0' }}
+          # Passed through the environment, never interpolated into the script.
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          args=()
+          if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            args+=(--commits "${BASE_SHA}..${HEAD_SHA}")
+          fi
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            args+=(--env-text PR_TITLE --env-text PR_BODY)
+          fi
+          node scripts/check-public-safety.mjs "${args[@]}"

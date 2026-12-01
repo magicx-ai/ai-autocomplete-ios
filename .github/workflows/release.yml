@@ -1,0 +1,255 @@
+name: Release
+
+# One-button release (CONTRIBUTING.md "Releases"): Actions → Release → Run
+# workflow → enter a version and a "What changed" summary.
+#
+# Three stages: test (nothing is written until green) → prepare (changelog
+# section + sdkVersion bump: when main lacks it, opened as a PR and the run
+# stops — land it and run again; when main has it, main is tagged) → release
+# (the GitHub Release for that tag, with its notes and the DocC archives).
+# Consumers build the package from source at the tag, so the tag is the
+# release: SwiftPM resolves it the moment prepare pushes it.
+#
+# Requirements:
+# - SOURCE_PUSH_TOKEN secret: a PAT with contents read/write and pull requests
+#   read/write on this repo. prepare pushes the release/X.Y.Z bump branch,
+#   opens its PR (main takes changes only through a PR, and a PR opened with
+#   the built-in token would not start the checks it needs), and pushes the
+#   version tag. The release job uses the built-in token.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release (semver, e.g. 1.0.0 or 1.0.0-rc.1)'
+        required: true
+        type: string
+      notes:
+        description: 'What changed (markdown — use \n for new lines, e.g. "- Added X\n- Fixed Y")'
+        required: true
+        type: string
+
+# The bump branch and tag are pushed with SOURCE_PUSH_TOKEN (a PAT — see Requirements
+# above), not the workflow token, so the built-in token only needs read.
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ github.event.inputs.version }}
+  NOTES: ${{ github.event.inputs.notes }}
+
+# One release at a time; in-flight publishes are never cancelled.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  # Tests run BEFORE prepare pushes anything: a failing suite leaves main and
+  # the tag namespace untouched. (The bump commit only changes the sdkVersion
+  # string and CHANGELOG, so testing the pre-bump tree is equivalent.) If the
+  # release job fails AFTER prepare, re-run that job alone: the tag is already
+  # pushed (and installable), and the GitHub Release is created only once it
+  # succeeds.
+  test:
+    name: Unit tests (Core, Mac Catalyst)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      # Same invocation as ci.yml's test job — see the comments there for the
+      # Mac Catalyst and workspace-stash rationale.
+      - name: Run Core unit tests
+        run: |
+          set -euo pipefail
+          STASH="/tmp/_workspace-stash-${GITHUB_RUN_ID}"
+          mv AIAutocompleteKit.xcworkspace "$STASH"
+          trap "mv '$STASH' AIAutocompleteKit.xcworkspace" EXIT
+          xcodebuild test \
+            -scheme AIAutocompleteKit-Package \
+            -destination 'platform=macOS,variant=Mac Catalyst' \
+            -only-testing:AIAutocompleteCoreTests
+
+  prepare:
+    name: Bump version, record CHANGELOG, tag
+    runs-on: ubuntu-latest
+    needs: [test]
+    outputs:
+      sha: ${{ steps.push.outputs.sha }}
+      tagged: ${{ steps.push.outputs.tagged }}
+    steps:
+      - name: Check required secret
+        env:
+          PUSH_TOKEN: ${{ secrets.SOURCE_PUSH_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PUSH_TOKEN:-}" ]; then
+            echo "::error::Missing SOURCE_PUSH_TOKEN secret — a PAT with contents and pull requests read/write on this repo (see the Requirements header in release.yml)."
+            exit 1
+          fi
+
+      # checkout stores SOURCE_PUSH_TOKEN for the push below; the ruleset
+      # bypass is satisfied by the token owner's Repository admin role.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.SOURCE_PUSH_TOKEN }}
+
+      - name: Validate version input
+        run: |
+          set -euo pipefail
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$ ]]; then
+            echo "::error::'${VERSION}' is not a semver version (expected e.g. 1.0.0 or 1.0.0-rc.1)."
+            exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/${VERSION}" >/dev/null; then
+            echo "::error::Tag ${VERSION} already exists. To re-release it, delete it first: git push origin :refs/tags/${VERSION}"
+            exit 1
+          fi
+
+      - name: Record release notes in CHANGELOG
+        run: |
+          set -euo pipefail
+          # Re-run after a partial release (tag deleted, bump commit already on
+          # main): the section is already recorded — keep it rather than insert
+          # a duplicate.
+          if grep -q "^## \[${VERSION}\]" CHANGELOG.md; then
+            echo "CHANGELOG.md already has a ${VERSION} section — keeping it."
+            exit 0
+          fi
+          # Easy typo to make in the run-workflow form; only a warning because
+          # '/n' also occurs legitimately (URLs, paths).
+          case "$NOTES" in *'/n'*)
+            echo "::warning::Notes contain '/n' — newlines are written as '\n' (backslash-n); '/n' will appear literally in the CHANGELOG and release notes." ;;
+          esac
+          # Only the documented \n sequence becomes a newline (bash substitution);
+          # other backslashes pass through verbatim. Notes reach awk via ENVIRON,
+          # which — unlike -v — performs no escape expansion at all.
+          export NOTES_EXPANDED="${NOTES//\\n/$'\n'}"
+          awk -v ver="$VERSION" -v date="$(date +%F)" '
+            BEGIN { inserted = 0; notes = ENVIRON["NOTES_EXPANDED"] }
+            /^## \[/ && !inserted { printf "## [%s] - %s\n\n%s\n\n", ver, date, notes; inserted = 1 }
+            { print }
+            END { if (!inserted) printf "\n## [%s] - %s\n\n%s\n", ver, date, notes }
+          ' CHANGELOG.md > CHANGELOG.md.new
+          mv CHANGELOG.md.new CHANGELOG.md
+
+      - name: Bump sdkVersion
+        run: |
+          set -euo pipefail
+          sed -i "s/sdkVersion = \"[^\"]*\"/sdkVersion = \"${VERSION}\"/" \
+            Sources/AIAutocompleteCore/AIAutocompleteController.swift
+          grep -q "sdkVersion = \"${VERSION}\"" Sources/AIAutocompleteCore/AIAutocompleteController.swift
+
+      # main's ruleset only takes changes through a pull request, so the bump
+      # cannot be pushed straight to main. When main lacks the bump, this run
+      # pushes it to release/X.Y.Z, opens (or updates) its PR and stops without
+      # tagging or publishing; once that PR lands, run Release again with the
+      # same version, right after it lands (the tag goes on main's HEAD at
+      # that moment). That second run finds the bump already on main, commits
+      # nothing, tags HEAD and publishes. A partial release re-runs the same way.
+      - name: Tag main, or open the bump PR
+        id: push
+        env:
+          GH_TOKEN: ${{ secrets.SOURCE_PUSH_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md Sources/AIAutocompleteCore/AIAutocompleteController.swift
+          if git diff --cached --quiet; then
+            echo "main already carries the ${VERSION} bump — tagging HEAD."
+            git tag -a "$VERSION" -m "v${VERSION}"
+            git push origin "refs/tags/${VERSION}"
+            echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            echo "tagged=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          BRANCH="release/${VERSION}"
+          git commit -m "[NOTICKET] Release ${VERSION}"
+          # The branch belongs to this workflow alone: a previous run's branch
+          # for the same version is replaced by this run's bump.
+          git push --force origin "HEAD:refs/heads/${BRANCH}"
+          PR_URL="$(gh pr list --head "$BRANCH" --base main --state open --json url --jq '.[0].url // empty')"
+          if [ -z "$PR_URL" ]; then
+            BODY_FILE="$(mktemp)"
+            {
+              echo "Release ${VERSION}: records the release notes in CHANGELOG.md and sets sdkVersion to ${VERSION}."
+              echo
+              echo "Opened by the Release workflow (run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}). Once this lands on main, run Release again with version ${VERSION}: it finds the bump on main, tags it and publishes the GitHub Release."
+            } > "$BODY_FILE"
+            PR_URL="$(gh pr create --base main --head "$BRANCH" --title "[NOTICKET] Release ${VERSION}" --body-file "$BODY_FILE")"
+          fi
+          echo "tagged=false" >> "$GITHUB_OUTPUT"
+          echo "::notice::Bump PR for ${VERSION}: ${PR_URL}. Land it, then run Release again with version ${VERSION} to tag and publish."
+          {
+            echo "### Release ${VERSION} is waiting on its bump PR"
+            echo
+            echo "Land ${PR_URL}, then run Release again with version ${VERSION} (same notes). Nothing was tagged or published."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Publish the GitHub Release
+    runs-on: macos-26
+    needs: [prepare]
+    if: needs.prepare.outputs.tagged == 'true'
+    # Creates the Release for the tag prepare pushed. The tag is what SwiftPM
+    # resolves, so the version is installable from the moment it exists; the
+    # Release adds the notes and the DocC archives.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+
+      - name: Build DocC archives
+        run: |
+          set -euo pipefail
+          mkdir -p build/release
+          STASH="/tmp/_workspace-stash-${GITHUB_RUN_ID}"
+          mv AIAutocompleteKit.xcworkspace "$STASH"
+          trap "mv '$STASH' AIAutocompleteKit.xcworkspace" EXIT
+          DOCC_LOG="$(mktemp)"
+          if ! xcodebuild docbuild \
+            -scheme AIAutocompleteSwiftUI \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/docc \
+            > "$DOCC_LOG" 2>&1; then
+            cat "$DOCC_LOG"
+            echo "::error::xcodebuild docbuild failed"
+            exit 1
+          fi
+          tail -2 "$DOCC_LOG"
+          for module in AIAutocompleteCore AIAutocompleteUIKit AIAutocompleteSwiftUI; do
+            archive="$(find build/docc/Build/Products -type d -name "${module}.doccarchive" -print -quit)"
+            if [ -z "$archive" ]; then
+              echo "::error::No .doccarchive produced for ${module}"
+              exit 1
+            fi
+            ditto -c -k --sequesterRsrc --keepParent "$archive" "build/release/${module}.doccarchive.zip"
+          done
+
+      - name: Extract release notes from CHANGELOG
+        run: |
+          set -euo pipefail
+          awk -v ver="${VERSION}" '
+            /^## \[/ { flag = index($0, "## [" ver "]") == 1; next }
+            flag
+          ' CHANGELOG.md > build/release-notes.md
+
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          EXTRA=""
+          case "$VERSION" in *-*) EXTRA="--prerelease" ;; esac
+          gh release create "$VERSION" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "v${VERSION}" \
+            --notes-file build/release-notes.md \
+            $EXTRA \
+            build/release/AIAutocompleteCore.doccarchive.zip \
+            build/release/AIAutocompleteUIKit.doccarchive.zip \
+            build/release/AIAutocompleteSwiftUI.doccarchive.zip

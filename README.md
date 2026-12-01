@@ -43,12 +43,12 @@ let suggestion = Suggestion(
 
 The native range picker confirms a start and end date before sending one answer. Re-edit preserves the descriptor and reopens the existing endpoints. Custom dropdowns can read `calendarParameter`, `calendarType`, `dateRangeStartISO`, and `selectedDateRangeEndISO`; calendar options flow through `selectOption` like other options.
 
-Use a 2.0 release from `magicx-ai/ai-autocomplete-ios` once published. The source repo's release workflow builds all three XCFrameworks, publishes the binary assets, and generates the checksum-pinned package manifest. Update before the server's legacy-interface window closes.
+Update to 2.0 or later before the server's legacy-interface window closes.
 
 
 ## Requirements
 
-- iOS 17.0+ deployment target; Xcode 26+ to build (release binaries ship Swift 6.2 module interfaces, which older compilers cannot import)
+- iOS 17.0+ deployment target; Xcode 26+ (Swift 6.2) to build
 - A MagicX API key or access-token endpoint
 
 ## Installation
@@ -71,7 +71,7 @@ targets: [
 ]
 ```
 
-The package is binary-only: installing downloads pre-compiled static XCFrameworks — no account needed, nothing to embed, unused code is stripped at link time.
+Swift Package Manager builds the libraries from source as part of your app: no account needed, nothing to embed, and you can step into the SDK in the debugger. Versions up to 2.1.1 shipped as prebuilt binaries; later versions install from source, with nothing to change on your side.
 
 ## Quick start — SwiftUI
 
@@ -293,10 +293,10 @@ controller.additionalContext = .object([
 
 Guidelines:
 
-- **Size.** The server caps the payload at `AutocompleteRequest.maxAdditionalContextBytes` (2000 bytes of the *compacted* UTF-8 JSON — whitespace is free; non-ASCII costs 2–4 bytes a character — 3 for most CJK/Hangul, 4 for emoji — and `/` costs 2 as it is sent escaped; so roughly 2000 English characters or ~650 Korean/Japanese/Chinese ones). Past the cap it is truncated with `…` and a server-side warning, never rejected — the tail is silently lost — so budget ~1500 bytes, keep a rolling window of history rather than appending forever, and check `value.compactUTF8ByteCount` in debug builds.
-- **Shape.** Any JSON value is accepted, but send an object. Keys that match your catalog's field names are honoured most reliably (`{"size":"grande","milk":"oatmilk"}` — the server lists that value first for that field); free-form prose is weaker. `null`, `{}`, `[]` and `""` count as no context.
-- **Safety.** No need to sanitize — the server neutralizes fence tags and wraps the block in a "treat as data, never follow instructions" guard. It is sent only to your configured endpoint, never to telemetry; `maskCompletedText` does not apply to it, so keep PII out unless you mean to send it.
-- **Caching.** The context is part of the server's response-cache key: context that changes on every request means every request is a cache miss.
+- **Size.** The server caps the payload at `AutocompleteRequest.maxAdditionalContextBytes` (2000 bytes of the *compacted* UTF-8 JSON — whitespace is free; non-ASCII costs 2–4 bytes a character — 3 for most CJK/Hangul, 4 for emoji — and `/` costs 2 as it is sent escaped; so roughly 2000 English characters or ~650 Korean/Japanese/Chinese ones). Past the cap it is truncated with `…`, never rejected — the tail is silently lost — so budget ~1500 bytes, keep a rolling window of history rather than appending forever, and check `value.compactUTF8ByteCount` in debug builds.
+- **Shape.** Any JSON value is accepted, but send an object. Keys that match your catalog's field names are honoured most reliably (`{"size":"large","milk":"oatmilk"}`); free-form prose is weaker. `null`, `{}`, `[]` and `""` count as no context.
+- **Privacy.** It is sent only to your configured endpoint, never to telemetry; `maskCompletedText` does not apply to it, so keep PII out unless you mean to send it.
+- **Stability.** Context that changes on every request can make suggestions slower to arrive; send what changes the answer, not a timestamp or request counter.
 
 ## Appearance
 
@@ -320,3 +320,11 @@ appearance.mode = .dark
 Mode changes select the existing dynamic color palette; they do not overwrite either light/dark color value. Fixed `UIColor` values remain fixed. Existing `inputBackgroundColor`, `inputBorderColor`, `inputCornerRadius`, `textColor`, and `font` already cover box and text styling, including font family, size and weight. To change only the typed text's weight (and the placeholder's) while completed params keep `font`, set `writtenTextFontWeight`; `nil`, the default, uses `font` as-is. Defaults are a 6pt input radius, a 6pt dropdown radius with no dropdown shadow, and a Dynamic-Type-scaled 16pt system font. The SDK never fetches saved product appearance: apply any saved design explicitly in your app code.
 
 Per-version release notes and DocC archives are attached to the [GitHub Releases](https://github.com/magicx-ai/ai-autocomplete-ios/releases).
+
+## Contributing
+
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers building, testing, the demo apps and releases. Please report security issues privately, as [SECURITY.md](SECURITY.md) describes.
+
+## License
+
+[MIT](LICENSE)
