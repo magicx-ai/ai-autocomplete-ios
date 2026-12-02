@@ -408,6 +408,12 @@ public struct AIAutocompleteAppearance: Sendable, Equatable {
     /// Mirrors `--aia-confirm-color`: white on light, black on dark.
     public var confirmTextColor: UIColor = DefaultPalette.confirmText
 
+    /// Border of an unticked multi-select checkbox (a ticked box uses
+    /// `confirmBackgroundColor`). `nil` uses ``optionTextColor`` at 65%, so the
+    /// box stays visible when ``dropdownBorderColor`` is faint or clear.
+    /// Mirrors the web's `--aia-checkbox-border`.
+    public var checkboxBorderColor: UIColor?
+
     /// Fill of a picker's Done button (multi-select and time picker). Mirrors
     /// the web's `--aia-done-bg`: a soft blue-gray on light, the confirm grey
     /// on dark.

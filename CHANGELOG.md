@@ -26,6 +26,7 @@ Sections are written by the release workflow from its "What changed" input
 ### Changed
 - AIAutocompleteKit is open source: the package now builds from source at each version tag of this repository. Nothing changes for an app already depending on `https://github.com/magicx-ai/ai-autocomplete-ios.git`; Xcode 26 or later is required, as before.
 - The dropdown footer shows "Powered by Intent-1" and links to the Intent-1 product page.
+- An unticked multi-select checkbox draws its own 1.5pt border, the option text at 65%, instead of the dropdown border, so the box stays visible when `dropdownBorderColor` is faint or clear. New `AIAutocompleteAppearance.checkboxBorderColor` sets it; a ticked box keeps the confirm colors. Mirrors the JS SDK.
 - The options box is back to full size, undoing 2.0.0's 30% shrink to match the web SDKs: options at 14pt, the option picture (40pt), padding (9.75pt), corner radii and spacing, the skip label and divider, inline option icons, and the product cards and list (`productCardWidth` 116, `productListMaxHeight` 320, `productListImageSize` 44, plus the card and list-row padding, gaps, badge and "Best match" label). The floating card, current-question pill bar and fade are unchanged.
 
 ### Added

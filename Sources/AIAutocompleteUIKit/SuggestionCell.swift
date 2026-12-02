@@ -66,6 +66,11 @@ final class SuggestionCell: UICollectionViewCell {
     static let checkboxSize: CGFloat = 18
     /// Gap between the checkbox and the option text (the web's 10px).
     static let checkboxSpacing: CGFloat = 10
+    /// Border width of the multi_select checkbox (the web's 1.5px).
+    static let checkboxBorderWidth: CGFloat = 1.5
+    /// Opacity of the option text the unticked checkbox border defaults to
+    /// (the web's 65% `color-mix` with transparent).
+    static let checkboxBorderOpacity: CGFloat = 0.65
 
     /// The multi_select checkbox, leading the row while a multi_select
     /// question is open; hidden otherwise. Internal for test access.
@@ -185,7 +190,7 @@ final class SuggestionCell: UICollectionViewCell {
             top: appearance.optionVerticalPadding, left: Self.textHorizontalInset,
             bottom: appearance.optionVerticalPadding, right: Self.textHorizontalInset)
         // The checkbox: an 18pt rounded square with a centered check, drawn
-        // natively from the web's soft design (1pt border, 6pt radius, a
+        // natively from the web's soft design (1.5pt border, 6pt radius, a
         // 14pt drawn tick). Colors are applied per state in `setChecked(_:)`.
         checkbox.isHidden = true
         checkmark.frame = CGRect(x: 0, y: 0, width: Self.checkboxSize, height: Self.checkboxSize)
@@ -196,7 +201,7 @@ final class SuggestionCell: UICollectionViewCell {
         checkmark.lineJoin = .round
         checkmark.isHidden = true
         checkbox.layer.addSublayer(checkmark)
-        checkbox.layer.borderWidth = 1
+        checkbox.layer.borderWidth = Self.checkboxBorderWidth
         checkbox.layer.cornerRadius = 6
         checkbox.layer.masksToBounds = true
         checkbox.isAccessibilityElement = false
@@ -443,7 +448,8 @@ final class SuggestionCell: UICollectionViewCell {
     ///
     /// Picked: a solid `confirmBackgroundColor` fill and border with a
     /// `confirmTextColor` check, the same pair as the Done button. Unpicked:
-    /// the surface with the dropdown hairline.
+    /// the surface with its own border (`checkboxBorderColor`, else the option
+    /// text at 65%), never the dropdown border, which may be faint or clear.
     /// VoiceOver reads a picked row as selected.
     func setChecked(_ checked: Bool?) {
         let animates = checked != nil && checkedState != nil && checked != checkedState
@@ -509,13 +515,26 @@ final class SuggestionCell: UICollectionViewCell {
     private func applyCheckboxBorder() {
         guard let checked = checkedState else { return }
         let border = checked
-            ? appearance.confirmBackgroundColor
-            : appearance.dropdownBorderColor
-        checkbox.layer.borderColor = border.resolvedColor(with: traitCollection).cgColor
+            ? appearance.confirmBackgroundColor.resolvedColor(with: traitCollection)
+            : Self.uncheckedBorderColor(appearance, traits: traitCollection)
+        checkbox.layer.borderColor = border.cgColor
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         checkmark.strokeColor = appearance.confirmTextColor.resolvedColor(with: traitCollection).cgColor
         CATransaction.commit()
+    }
+
+    /// The unticked checkbox border, resolved for `traits`:
+    /// `checkboxBorderColor` when set, else the option text with its own
+    /// alpha scaled to 65% (the web's `color-mix` with transparent).
+    static func uncheckedBorderColor(
+        _ appearance: AIAutocompleteAppearance, traits: UITraitCollection
+    ) -> UIColor {
+        if let custom = appearance.checkboxBorderColor {
+            return custom.resolvedColor(with: traits)
+        }
+        let text = appearance.optionTextColor.resolvedColor(with: traits)
+        return text.withAlphaComponent(text.cgColor.alpha * checkboxBorderOpacity)
     }
 
     /// Stroke width of the tick: the web's 2.6 on a 24-unit box, drawn 14pt.

@@ -333,9 +333,11 @@ final class SuggestionCellTests: XCTestCase {
         window.isHidden = false
         cell.configure(with: option("Red"), appearance: .default)
         cell.setChecked(false)
-        let border = AIAutocompleteAppearance.default.dropdownBorderColor
-        let light = border.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)).cgColor
-        let dark = border.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark)).cgColor
+        let appearance = AIAutocompleteAppearance.default
+        let light = SuggestionCell.uncheckedBorderColor(
+            appearance, traits: UITraitCollection(userInterfaceStyle: .light)).cgColor
+        let dark = SuggestionCell.uncheckedBorderColor(
+            appearance, traits: UITraitCollection(userInterfaceStyle: .dark)).cgColor
         XCTAssertNotEqual(light, dark, "the stock border is a dynamic color")
         XCTAssertEqual(cell.checkbox.layer.borderColor, light)
 
@@ -344,6 +346,33 @@ final class SuggestionCellTests: XCTestCase {
         cell.layoutIfNeeded()
 
         XCTAssertEqual(cell.checkbox.layer.borderColor, dark, "the CGColor snapshot is re-resolved on the flip")
+    }
+
+    func testUncheckedCheckboxBorderIsTheOptionTextAt65PercentNotTheDropdownBorder() {
+        let cell = SuggestionCell(frame: .init(x: 0, y: 0, width: 160, height: 36))
+        var appearance = AIAutocompleteAppearance.default
+        appearance.optionTextColor = .black
+        appearance.dropdownBorderColor = .clear
+        cell.configure(with: option("Red"), appearance: appearance)
+        cell.setChecked(false)
+
+        XCTAssertEqual(cell.checkbox.layer.borderWidth, 1.5)
+        XCTAssertEqual(cell.checkbox.layer.borderColor, UIColor.black.withAlphaComponent(0.65).cgColor)
+    }
+
+    func testUncheckedCheckboxBorderTakesTheCheckboxBorderColorToken() {
+        let cell = SuggestionCell(frame: .init(x: 0, y: 0, width: 160, height: 36))
+        var appearance = AIAutocompleteAppearance.default
+        appearance.checkboxBorderColor = .red
+        cell.configure(with: option("Red"), appearance: appearance)
+        cell.setChecked(false)
+        XCTAssertEqual(cell.checkbox.layer.borderColor, UIColor.red.cgColor)
+
+        cell.setChecked(true)
+        XCTAssertEqual(
+            cell.checkbox.layer.borderColor,
+            appearance.confirmBackgroundColor.resolvedColor(with: cell.traitCollection).cgColor,
+            "a ticked box keeps the confirm fill as its border")
     }
 
     func testConfigureRendersTappableOption() {
