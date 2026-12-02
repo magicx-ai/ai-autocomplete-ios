@@ -166,7 +166,8 @@ Putting the keyboard away (page tap, hide key, `AIAutocompleteView.blur()`) leav
 - **No retries** on network errors (matches React). The one exception, also matching React: a single force-refresh retry on `401` in access-token mode.
 - **No streaming.** Single POST → single JSON response. `is_ready` is exposed as `controller.isReady` so consumers can hide loading UI.
 - Default endpoint: `https://api.ai-autocomplete.com/api/suggest` (configurable).
-- **Telemetry** (`/telemetry/events`, derived from the suggest endpoint) fires fire-and-forget on `option` and `pill` events, plus the server-gated search funnel (`search_started` / `impression` / `submit`) while `meta.funnel_telemetry` is on. Failures are swallowed — telemetry must never disrupt UI or surface to `onError`. ([tdb.md §5.3.1](docs/tdb.md))
+- **Endpoint overrides:** `APIConfig` carries `telemetryEndpoint`, `startingStateEndpoint` and `locationEndpoint` beside `endpoint`. Unset, each derives from a suggest endpoint ending in `/suggest`; for any other suggest endpoint that request is not sent (no telemetry, the starting state goes through `/suggest`, the location field takes typed text). Mirrors JS `utils/endpoints.ts`.
+- **Telemetry** (`/telemetry/events`, derived from the suggest endpoint unless `telemetryEndpoint` is set) fires fire-and-forget on `option` and `pill` events, plus the server-gated search funnel (`search_started` / `impression` / `submit`) while `meta.funnel_telemetry` is on. Failures are swallowed — telemetry must never disrupt UI or surface to `onError`. ([tdb.md §5.3.1](docs/tdb.md))
 
 ## Concurrency model
 
