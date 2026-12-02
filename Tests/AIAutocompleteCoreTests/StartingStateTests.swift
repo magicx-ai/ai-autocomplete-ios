@@ -141,6 +141,52 @@ final class StartingStateTests: XCTestCase {
         XCTAssertEqual(StartingState.endpoint(from: suggest, productId: "p", language: nil), bare)
     }
 
+    // MARK: - endpoint(base:productId:language:)
+
+    func testBaseEndpointAppendsTheProductAndLanguageBeforeTheQuery() throws {
+        let cases: [(base: String, expected: String)] = [
+            ("https://ss.example.com/states", "https://ss.example.com/states/p/es"),
+            ("https://ss.example.com/states/", "https://ss.example.com/states/p/es"),
+            ("https://ss.example.com/states?b=1#top", "https://ss.example.com/states/p/es?b=1#top"),
+            // Used as given: a hosted API host is not moved to its CDN.
+            (
+                "https://api.ai-autocomplete.com/api/starting-state",
+                "https://api.ai-autocomplete.com/api/starting-state/p/es"
+            )
+        ]
+        for (base, expected) in cases {
+            let url = try XCTUnwrap(URL(string: base))
+            XCTAssertEqual(
+                StartingState.endpoint(base: url, productId: "p", language: "es-MX"),
+                URL(string: expected),
+                base
+            )
+        }
+    }
+
+    func testBaseEndpointIsNilForAnEmptyProductId() throws {
+        let base = try XCTUnwrap(URL(string: "https://ss.example.com/states"))
+        XCTAssertNil(StartingState.endpoint(base: base, productId: ""))
+    }
+
+    func testClientReadsFromTheConfiguredStartingStateEndpoint() async throws {
+        URLProtocolStub.responder = { _ in .success(.json(Self.startingStateJSON)) }
+        let config = APIKeyConfig(
+            endpoint: URL(string: "https://proxy.example.com/complete"),
+            startingStateEndpoint: URL(string: "https://ss.example.com/states"),
+            apiKey: "mk_test"
+        )
+        let client = DefaultAutocompleteClient(apiConfig: .apiKey(config), session: session)
+
+        let response = await client.startingState(productId: "prod_1", language: "fr_CA")
+
+        XCTAssertEqual(response?.data.suggestions.map(\.parameter), ["task"])
+        let request = try XCTUnwrap(URLProtocolStub.observedRequests.first)
+        XCTAssertEqual(request.url, URL(string: "https://ss.example.com/states/prod_1/fr"))
+        XCTAssertEqual(request.httpMethod, "GET")
+        XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+    }
+
     func testDefaultEndpointReadsTheStartingStateThroughTheCDN() async throws {
         URLProtocolStub.responder = { _ in .success(.json(Self.startingStateJSON)) }
         let client = DefaultAutocompleteClient(

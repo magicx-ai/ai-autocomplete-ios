@@ -31,14 +31,34 @@ public struct AccessToken: Sendable, Equatable {
 /// Static API-key authentication.
 public struct APIKeyConfig: Sendable {
     /// Suggest endpoint override. `nil` uses the default
-    /// `https://api.ai-autocomplete.com/api/suggest`.
+    /// `https://api.ai-autocomplete.com/api/suggest`. When it ends in
+    /// `/suggest`, the telemetry, starting-state and location search
+    /// endpoints default to its siblings; otherwise set each of them, or that
+    /// request is not sent.
     public let endpoint: URL?
 
     /// Location search endpoint override. `nil` uses the suggest endpoint's
     /// sibling `…/locations/autocomplete` (`/api/suggest` →
     /// `/api/locations/autocomplete`). Set it when ``endpoint`` points at a
-    /// proxy with its own path.
+    /// proxy with its own path; without it, such an endpoint has no location
+    /// search and the field takes typed text.
     public let locationEndpoint: URL?
+
+    /// Telemetry endpoint override, where telemetry events are POSTed. `nil`
+    /// uses the suggest endpoint's sibling `…/telemetry/events`
+    /// (`/api/suggest` → `/api/telemetry/events`). Set it when ``endpoint``
+    /// does not end in `/suggest`; without it, no telemetry is sent for such
+    /// an endpoint.
+    public let telemetryEndpoint: URL?
+
+    /// Starting-state base override: the URL a product's starting state is
+    /// read from with a `GET`, before `/{productId}` and the language path
+    /// (`…/starting-state/{productId}/es`). Used as given — never moved to a
+    /// CDN host. `nil` uses the suggest endpoint's sibling `…/starting-state`.
+    /// Set it when ``endpoint`` does not end in `/suggest`; without it, the
+    /// starting state is asked for with an ordinary suggest request. Used
+    /// only with `Configuration.productId`.
+    public let startingStateEndpoint: URL?
 
     /// The API key. Inject from a secrets store, don't commit.
     public let apiKey: String
@@ -56,6 +76,8 @@ public struct APIKeyConfig: Sendable {
     public init(
         endpoint: URL? = nil,
         locationEndpoint: URL? = nil,
+        telemetryEndpoint: URL? = nil,
+        startingStateEndpoint: URL? = nil,
         apiKey: String,
         authScheme: AuthScheme = .bearer,
         appIdentifier: String? = nil,
@@ -63,6 +85,8 @@ public struct APIKeyConfig: Sendable {
     ) {
         self.endpoint = endpoint
         self.locationEndpoint = locationEndpoint
+        self.telemetryEndpoint = telemetryEndpoint
+        self.startingStateEndpoint = startingStateEndpoint
         self.apiKey = apiKey
         self.authScheme = authScheme
         self.appIdentifier = appIdentifier
@@ -74,14 +98,34 @@ public struct APIKeyConfig: Sendable {
 /// start, 30 s before expiry, and on 401.
 public struct AccessTokenConfig: Sendable {
     /// Suggest endpoint override. `nil` uses the default
-    /// `https://api.ai-autocomplete.com/api/suggest`.
+    /// `https://api.ai-autocomplete.com/api/suggest`. When it ends in
+    /// `/suggest`, the telemetry, starting-state and location search
+    /// endpoints default to its siblings; otherwise set each of them, or that
+    /// request is not sent.
     public let endpoint: URL?
 
     /// Location search endpoint override. `nil` uses the suggest endpoint's
     /// sibling `…/locations/autocomplete` (`/api/suggest` →
     /// `/api/locations/autocomplete`). Set it when ``endpoint`` points at a
-    /// proxy with its own path.
+    /// proxy with its own path; without it, such an endpoint has no location
+    /// search and the field takes typed text.
     public let locationEndpoint: URL?
+
+    /// Telemetry endpoint override, where telemetry events are POSTed. `nil`
+    /// uses the suggest endpoint's sibling `…/telemetry/events`
+    /// (`/api/suggest` → `/api/telemetry/events`). Set it when ``endpoint``
+    /// does not end in `/suggest`; without it, no telemetry is sent for such
+    /// an endpoint.
+    public let telemetryEndpoint: URL?
+
+    /// Starting-state base override: the URL a product's starting state is
+    /// read from with a `GET`, before `/{productId}` and the language path
+    /// (`…/starting-state/{productId}/es`). Used as given — never moved to a
+    /// CDN host. `nil` uses the suggest endpoint's sibling `…/starting-state`.
+    /// Set it when ``endpoint`` does not end in `/suggest`; without it, the
+    /// starting state is asked for with an ordinary suggest request. Used
+    /// only with `Configuration.productId`.
+    public let startingStateEndpoint: URL?
 
     /// Identifier echoed in `X-App-Identifier`.
     public let appIdentifier: String?
@@ -101,6 +145,8 @@ public struct AccessTokenConfig: Sendable {
     public init(
         endpoint: URL? = nil,
         locationEndpoint: URL? = nil,
+        telemetryEndpoint: URL? = nil,
+        startingStateEndpoint: URL? = nil,
         appIdentifier: String? = nil,
         extraHeaders: [String: String] = [:],
         accessToken: String? = nil,
@@ -108,6 +154,8 @@ public struct AccessTokenConfig: Sendable {
     ) {
         self.endpoint = endpoint
         self.locationEndpoint = locationEndpoint
+        self.telemetryEndpoint = telemetryEndpoint
+        self.startingStateEndpoint = startingStateEndpoint
         self.appIdentifier = appIdentifier
         self.extraHeaders = extraHeaders
         self.accessToken = accessToken
@@ -134,6 +182,22 @@ public enum APIConfig: Sendable {
         switch self {
         case .apiKey(let config): return config.locationEndpoint
         case .accessToken(let config): return config.locationEndpoint
+        }
+    }
+
+    /// Telemetry endpoint override shared across both modes.
+    public var telemetryEndpoint: URL? {
+        switch self {
+        case .apiKey(let config): return config.telemetryEndpoint
+        case .accessToken(let config): return config.telemetryEndpoint
+        }
+    }
+
+    /// Starting-state base override shared across both modes.
+    public var startingStateEndpoint: URL? {
+        switch self {
+        case .apiKey(let config): return config.startingStateEndpoint
+        case .accessToken(let config): return config.startingStateEndpoint
         }
     }
 

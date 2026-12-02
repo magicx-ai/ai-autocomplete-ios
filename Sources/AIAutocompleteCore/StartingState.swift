@@ -16,8 +16,9 @@ enum StartingState {
     /// language shares one cached copy; a
     /// language with no 2–3 letter primary subtag reads the bare URL (see
     /// ``languagePath(_:)``). `nil` for an endpoint whose path does not end
-    /// in `/suggest`: the starting state is then a `/suggest` request like
-    /// any other. Query and fragment are preserved, as in
+    /// in `/suggest` (and no ``APIConfig/startingStateEndpoint`` is set, see
+    /// ``endpoint(base:productId:language:)``): the starting state is then a
+    /// `/suggest` request like any other. Query and fragment are preserved, as in
     /// ``DefaultAutocompleteClient/deriveTelemetryEndpoint(from:)``.
     static func endpoint(from suggest: URL, productId: String, language: String? = nil) -> URL? {
         guard !productId.isEmpty,
@@ -34,6 +35,32 @@ enum StartingState {
         path.removeLast("/suggest".count)
         path.append("/starting-state/\(encodedID)\(languagePath(language))")
         return URL(string: onCDNHost(path + suffix))
+    }
+
+    /// The URL a product's starting state is read from under a configured
+    /// base (``APIConfig/startingStateEndpoint``): `/{productId}` and the
+    /// language path appended to the base's path, before any query or
+    /// fragment (`https://x/ss?b=1` → `https://x/ss/{productId}/es?b=1`). A
+    /// trailing slash on the base path is dropped first, so the result never
+    /// has `//`. The base is used as given — never moved to a CDN host.
+    /// `nil` for an empty product id. Mirrors `appendPath` in the JS SDK's
+    /// `utils/endpoints.ts`.
+    static func endpoint(base: URL, productId: String, language: String? = nil) -> URL? {
+        guard !productId.isEmpty,
+              let encodedID = productId.addingPercentEncoding(withAllowedCharacters: pathComponentAllowed)
+        else {
+            return nil
+        }
+        let raw = base.absoluteString
+        let suffixStart = raw.firstIndex(where: { $0 == "?" || $0 == "#" }) ?? raw.endIndex
+        var path = String(raw[raw.startIndex..<suffixStart])
+        let suffix = String(raw[suffixStart...])
+
+        while path.hasSuffix("/") {
+            path.removeLast()
+        }
+        path.append("/\(encodedID)\(languagePath(language))")
+        return URL(string: path + suffix)
     }
 
     /// The language segment of the starting-state path, read without regard

@@ -63,19 +63,57 @@ final class DefaultAutocompleteClientTelemetryTests: XCTestCase {
         )
     }
 
-    func testDeriveLeavesUnknownPathShapeUnchanged() {
-        // If the consumer points us at something that isn't `/suggest`-suffixed
-        // we don't guess what they meant — leave it alone so the failure mode
-        // is "telemetry POSTs the wrong URL", easy to spot, not "we silently
-        // rewrote your private endpoint to something else."
+    func testDeriveIsNilForAnUnknownPathShape() {
+        // An endpoint that isn't `/suggest`-suffixed has no telemetry sibling:
+        // we neither guess one nor post telemetry to the suggest endpoint
+        // itself (JS SDK `utils/endpoints.ts`).
         let input = URL(string: "https://x.com/api/v2/completions")
+        XCTAssertNil(DefaultAutocompleteClient.deriveTelemetryEndpoint(from: XCTUnwrap_url(input)))
+    }
+
+    func testTelemetryEndpointDefaultsBesideTheHostedSuggestEndpoint() {
+        let config = APIConfig.apiKey(APIKeyConfig(apiKey: "mk_test"))
         XCTAssertEqual(
-            DefaultAutocompleteClient.deriveTelemetryEndpoint(from: XCTUnwrap_url(input)),
-            XCTUnwrap_url(input)
+            DefaultAutocompleteClient.telemetryEndpoint(for: config),
+            URL(string: "https://api.ai-autocomplete.com/api/telemetry/events")
         )
     }
 
+    func testTelemetryEndpointOverrideWinsOverTheDerivedSibling() {
+        let override = URL(string: "https://proxy.example.com/events")
+        let config = APIConfig.apiKey(
+            APIKeyConfig(endpoint: Self.customSuggestEndpoint, telemetryEndpoint: override, apiKey: "mk_test")
+        )
+        XCTAssertEqual(DefaultAutocompleteClient.telemetryEndpoint(for: config), override)
+    }
+
     // MARK: - End-to-end via stubbed URLSession
+
+    func testSendTelemetrySendsNothingForAnEndpointNotEndingInSuggest() async {
+        URLProtocolStub.responder = { _ in .success(.status(202)) }
+        let config = APIKeyConfig(endpoint: URL(string: "https://x.com/api/v2/completions"), apiKey: "mk_test")
+        let client = DefaultAutocompleteClient(apiConfig: .apiKey(config), session: session)
+        await client.sendTelemetry(sampleEvent())
+        XCTAssertTrue(URLProtocolStub.observedRequests.isEmpty)
+    }
+
+    func testSendTelemetryPOSTsToTheConfiguredTelemetryEndpoint() async throws {
+        URLProtocolStub.responder = { _ in .success(.status(202)) }
+        let override = try XCTUnwrap(URL(string: "https://proxy.example.com/events?k=1"))
+        let config = AccessTokenConfig(
+            endpoint: URL(string: "https://proxy.example.com/complete"),
+            telemetryEndpoint: override,
+            accessToken: "seed-token",
+            getAccessToken: { AccessToken(accessToken: "fresh", expiresAt: nil) }
+        )
+        let client = DefaultAutocompleteClient(apiConfig: .accessToken(config), session: session)
+        await client.sendTelemetry(sampleEvent())
+
+        let request = try XCTUnwrap(URLProtocolStub.observedRequests.first)
+        XCTAssertEqual(request.url, override)
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer seed-token")
+    }
 
     func testSendTelemetryPOSTsToDerivedEndpoint() async throws {
         URLProtocolStub.responder = { _ in .success(.status(202)) }

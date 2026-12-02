@@ -7,6 +7,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 Sections are written by the release workflow from its "What changed" input
 (Actions → Release → Run workflow) — see the Releases section of CLAUDE.md.
 
+## [Unreleased]
+
+- `APIKeyConfig` / `AccessTokenConfig` gain `telemetryEndpoint` and `startingStateEndpoint`, next to `endpoint` and `locationEndpoint`. Unset, each derives from `endpoint` as before. ⚠️ A suggest endpoint not ending in `/suggest`, with no `telemetryEndpoint`, now sends no telemetry (it used to be posted to the suggest endpoint itself).
+
 ## [2.1.1] - 2026-11-30
 
 - Smoother option taps: the tapped option is shaded instead of shrunk, only the multi-select box ticks, and the list holds its dim until the next answer arrives.

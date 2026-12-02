@@ -89,9 +89,10 @@ public final class DefaultAutocompleteClient: AutocompleteClient {
     // MARK: - Telemetry
 
     public func sendTelemetry(_ event: TelemetryEvent) async {
+        // `telemetryEndpoint`, else beside the suggest endpoint; none (nothing
+        // is sent) for a suggest endpoint not ending in `/suggest`.
+        guard let endpoint = Self.telemetryEndpoint(for: apiConfig) else { return }
         do {
-            let suggestEndpoint = apiConfig.endpoint ?? Self.defaultEndpoint
-            let endpoint = Self.deriveTelemetryEndpoint(from: suggestEndpoint)
             let body = try Self.makeEncoder().encode(event)
             let authorization = try await resolveAuthHeader()
             let urlRequest = makeURLRequest(
@@ -118,20 +119,30 @@ public final class DefaultAutocompleteClient: AutocompleteClient {
         }
     }
 
+    /// Where telemetry events go: ``APIConfig/telemetryEndpoint`` as given,
+    /// else beside the suggest endpoint (``deriveTelemetryEndpoint(from:)``).
+    /// `nil` — telemetry is not sent — when the suggest endpoint does not end
+    /// in `/suggest` and no telemetry endpoint is set. Mirrors
+    /// `telemetryEndpoint` in the JS SDK's `utils/endpoints.ts`.
+    static func telemetryEndpoint(for apiConfig: APIConfig) -> URL? {
+        if let override = apiConfig.telemetryEndpoint { return override }
+        return deriveTelemetryEndpoint(from: apiConfig.endpoint ?? defaultEndpoint)
+    }
+
     /// Rewrites `/suggest` to `/telemetry/events` while preserving origin,
-    /// path-prefix, query, and fragment. Returns the input unchanged when
-    /// the path doesn't end in `/suggest` — never silently rewrites
-    /// unfamiliar endpoint shapes.
-    static func deriveTelemetryEndpoint(from suggest: URL) -> URL {
+    /// path-prefix, query, and fragment. `nil` when the path doesn't end in
+    /// `/suggest`: an unfamiliar endpoint shape has no telemetry sibling, and
+    /// telemetry is never posted to the suggest endpoint itself.
+    static func deriveTelemetryEndpoint(from suggest: URL) -> URL? {
         let raw = suggest.absoluteString
         let suffixStart = raw.firstIndex(where: { $0 == "?" || $0 == "#" }) ?? raw.endIndex
         var path = String(raw[raw.startIndex..<suffixStart])
         let suffix = String(raw[suffixStart...])
 
-        guard path.hasSuffix("/suggest") else { return suggest }
+        guard path.hasSuffix("/suggest") else { return nil }
         path.removeLast("/suggest".count)
         path.append("/telemetry/events")
-        return URL(string: path + suffix) ?? suggest
+        return URL(string: path + suffix)
     }
 
     // MARK: - Starting state
@@ -141,14 +152,17 @@ public final class DefaultAutocompleteClient: AutocompleteClient {
     /// visitor can share one cached copy. Any failure resolves to `nil`
     /// (tdb.md §5.3.2).
     func startingState(productId: String, language: String?) async -> AutocompleteResponse? {
-        let suggestEndpoint = apiConfig.endpoint ?? Self.defaultEndpoint
-        guard let url = StartingState.endpoint(
-            from: suggestEndpoint,
-            productId: productId,
-            language: language
-        ) else {
-            return nil
+        let url: URL?
+        if let base = apiConfig.startingStateEndpoint {
+            url = StartingState.endpoint(base: base, productId: productId, language: language)
+        } else {
+            url = StartingState.endpoint(
+                from: apiConfig.endpoint ?? Self.defaultEndpoint,
+                productId: productId,
+                language: language
+            )
         }
+        guard let url else { return nil }
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.timeoutInterval = requestTimeout
